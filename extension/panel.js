@@ -142,6 +142,7 @@ function head({ key, name, count, tally, group, drop, sweep }) {
   const seen = (sweep ?? []).filter((i) => i.status === 'idle' || (i.status === 'done' && i.seen)).map((i) => i.id);
   if (seen.length) tools.append(el('button', { type: 'button', class: 'icon', title: t('archiveSeen', { g: name, n: seen.length }), 'aria-label': t('archiveSeen', { g: name, n: seen.length }), onclick: () => archive(seen) }, boxIcon()));
   if (group && !group.parent) tools.append(el('button', { type: 'button', class: 'icon', title: t('addSub', { g: group.name }), 'aria-label': t('addSub', { g: group.name }), onclick: () => askName(group.id) }, '+'));
+  if (group) tools.append(el('button', { type: 'button', class: 'icon', title: t('renameGroup', { g: group.name }), 'aria-label': t('renameGroup', { g: group.name }), onclick: () => renameGroup(group) }, penIcon()));
   if (group) tools.append(el('button', { type: 'button', class: 'icon', title: t('delGroup', { g: group.name }), 'aria-label': t('delGroup', { g: group.name }), onclick: () => removeGroup(group) }, '×'));
   if (tools.children.length) h.append(tools);
   if (group || drop) dropTarget(h, group?.id ?? null);
@@ -182,11 +183,13 @@ function open(id, newTab = false) {
 // ---------- 归档 ----------
 // 只在这个面板里收起来，不会动 claude.ai 里的对话
 
-function boxIcon(out) {
+const icon = (paths) => {
   const tpl = document.createElement('template');
-  tpl.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 2.5h12.4v3H1.8zM3 5.5v8h10v-8"/><path d="${out ? 'M8 11.5v-4M6.2 9 8 7.2 9.8 9' : 'M8 7.5v4M6.2 9.8 8 11.6l1.8-1.8'}"/></svg>`;
+  tpl.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   return tpl.content.firstChild;
-}
+};
+const boxIcon = (out) => icon(`<path d="M1.8 2.5h12.4v3H1.8zM3 5.5v8h10v-8"/><path d="${out ? 'M8 11.5v-4M6.2 9 8 7.2 9.8 9' : 'M8 7.5v4M6.2 9.8 8 11.6l1.8-1.8'}"/>`);
+const penIcon = () => icon('<path d="M10.8 2.7l2.5 2.5-7.6 7.6-3.2.7.7-3.2z"/>');
 
 function archive(ids, on = true) {
   send({ t: 'archive', ids, on });
@@ -229,15 +232,10 @@ function assign(id, gid) {
   render();
 }
 
-// 在列表顶部（或一级分组下面）出现输入框。moveId：建好后顺手把这条对话放进去
-function askName(parent = null, moveId = null) {
-  if (busy) return;
-  if (ui.view !== 'groups' || filter || (parent && ui.folded[parent])) {
-    ui.view = 'groups'; filter = null;
-    if (parent) delete ui.folded[parent];
-    saveUi(); render();
-  }
-  const input = el('input', { class: 'naming', maxlength: '40', placeholder: t(parent ? 'subPh' : 'groupPh'), 'aria-label': t('groupName') });
+// 起名用的输入框。回车或点别处确定，Esc 取消；place 决定它出现在哪里
+function nameInput({ value = '', placeholder, place, done }) {
+  const input = el('input', { class: 'naming', maxlength: '40', placeholder, 'aria-label': t('groupName') });
+  input.value = value;
   busy = true;
   let over = false;
   const finish = (ok) => {
@@ -246,12 +244,7 @@ function askName(parent = null, moveId = null) {
     const name = input.value.trim();
     input.remove();
     busy = false; pending = false;
-    if (ok && name) {
-      const g = { id: crypto.randomUUID(), name, parent };
-      groups.list.push(g);
-      if (moveId) groups.assign[moveId] = g.id;
-      saveGroups();
-    }
+    if (ok && name && name !== value) { done(name); saveGroups(); }
     render();
   };
   input.addEventListener('keydown', (e) => {
@@ -260,10 +253,40 @@ function askName(parent = null, moveId = null) {
     if (e.key === 'Escape') finish(false);
   });
   input.addEventListener('blur', () => finish(true));
-  if (parent) list.querySelector(`[data-key="h:${CSS.escape(parent)}"]`).closest('.head').after(input);
-  else list.prepend(input);
+  place(input);
   input.focus();
+  input.select();
   input.scrollIntoView({ block: 'nearest' });
+}
+const headOf = (gid) => list.querySelector(`[data-key="h:${CSS.escape(gid)}"]`).closest('.head');
+
+// moveId：建好后顺手把这条对话放进去
+function askName(parent = null, moveId = null) {
+  if (busy) return;
+  if (ui.view !== 'groups' || filter || (parent && ui.folded[parent])) {
+    ui.view = 'groups'; filter = null;
+    if (parent) delete ui.folded[parent];
+    saveUi(); render();
+  }
+  nameInput({
+    placeholder: t(parent ? 'subPh' : 'groupPh'),
+    place: (input) => (parent ? headOf(parent).after(input) : list.prepend(input)),
+    done: (name) => {
+      const g = { id: crypto.randomUUID(), name, parent };
+      groups.list.push(g);
+      if (moveId) groups.assign[moveId] = g.id;
+    },
+  });
+}
+
+function renameGroup(g) {
+  if (busy) return;
+  nameInput({
+    value: g.name,
+    placeholder: t('groupName'),
+    place: (input) => headOf(g.id).replaceWith(input),
+    done: (name) => { const now = byId(g.id); if (now) now.name = name; },
+  });
 }
 
 function removeGroup(g) {

@@ -56,6 +56,16 @@ await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'2-groups.png'
 await P.locator('.row',{hasText:'登录页改版'}).click({button:'right'}); await P.screenshot({path:path.join(out,'3-menu.png')});
 await P.getByRole('menuitem',{name:'标为已处理'}).click(); await wait(400); s=await st(); ok('标为已处理',()=>assert.equal(s['登录页改版'],'done/local*'));
 await C.reload(); await wait(1200); s=await st(); ok('处理后刷新不复发',()=>assert.equal(s['登录页改版'],'done/local*'));
+// 重命名分组
+const names=async()=>(await sw.evaluate(async()=>(await chrome.storage.local.get('groups')).groups)).list.map(x=>x.name);
+const ren=async(o)=>{await P.bringToFront();await P.locator('.head',{hasText:o}).first().hover();await P.screenshot({path:path.join(out,'10-rename.png')});await P.getByRole('button',{name:`重命名「${o}」`}).click()};
+await ren('文档'); ok('重命名框带原名并选中',()=>{}); assert.equal(await P.evaluate(()=>document.activeElement.value+'|'+getSelection().toString()),'文档|文档');
+await P.evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}))); assert.equal(await P.locator('.naming').count(),1);
+await mk('说明书'); await wait(200); let nn=await names(); ok('子分组改名',()=>assert.ok(nn.includes('说明书')&&!nn.includes('文档')));
+const kept=await P.locator('.sub',{hasText:'说明书'}).locator('.row').count(); ok('改名后对话还在组里',()=>assert.equal(kept,1));
+await ren('说明书'); await P.locator('.naming').fill('不要'); await P.locator('.naming').press('Escape'); await wait(150); nn=await names(); ok('Esc 取消',()=>assert.ok(nn.includes('说明书')));
+await ren('说明书'); await mk('  '); await wait(150); nn=await names(); ok('空名字保留原名',()=>assert.ok(nn.includes('说明书')));
+await ren('说明书'); await mk('文档'); await wait(150); await ren('工作'); await mk('上班'); await wait(150); nn=await names(); ok('一级分组改名',()=>assert.ok(nn.includes('上班'))); await ren('上班'); await mk('工作'); await wait(150);
 // 失败
 await C.evaluate(()=>set('接口文档整理','Failed')); await wait(800); s=await st(); ok('失败→红',()=>assert.equal(s['接口文档整理'],'failed/local'));
 await P.bringToFront(); await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'2-groups.png')});
