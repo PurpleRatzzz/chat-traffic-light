@@ -1,18 +1,14 @@
-// 在真实 Chromium 里装上扩展，用 fixture.html 模拟 claude.ai 跑一遍主要流程
-import { chromium } from 'playwright';
-import { fileURLToPath } from 'url'; import os from 'os'; import path from 'path';
-import fs from 'fs'; import assert from 'assert';
-const here=path.dirname(fileURLToPath(import.meta.url)); const ext=path.join(here,'../extension'); const html=fs.readFileSync(path.join(here,'fixture.html'),'utf8');
-const out=path.join(here,'shots'); fs.mkdirSync(out,{recursive:true}); const prof=fs.mkdtempSync(path.join(os.tmpdir(),'ctl-'));
-const ctx=await chromium.launchPersistentContext(prof,{channel:'chromium',headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`],viewport:{width:340,height:720}});
-await ctx.route('https://claude.ai/**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+// 在真实 Chromium 里装上扩展，跑一遍主要流程
+import fs from 'fs'; import assert from 'assert'; import path from 'path';
+import { launch, here } from './browser.mjs';
+const out=path.join(here,'shots'); fs.mkdirSync(out,{recursive:true});
+const {ctx,sw,panelUrl,close}=await launch({viewport:{width:340,height:720}});
 const errs=[]; ctx.on('page',p=>p.on('pageerror',e=>errs.push(p.url()+' '+e.stack)));
-const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker'); const id=sw.url().split('/')[2];
 sw.on('console',m=>m.type()==='error'&&errs.push(m.text()));
 const st=async()=>sw.evaluate(async()=>Object.fromEntries(Object.values((await chrome.storage.local.get('items')).items||{}).map(i=>[i.title,i.status+(i.env?'/'+i.env:'')+(i.seen?'*':'')])));
 const wait=ms=>new Promise(r=>setTimeout(r,ms)); const ok=(n,f)=>{try{f();console.log('PASS',n)}catch(e){process.exitCode=1;console.log('FAIL',n,e.message.slice(0,400))}};
 await sw.evaluate(()=>chrome.storage.local.set({ui:{lang:'zh-CN'}}));
-const P=await ctx.newPage(); await P.goto(`chrome-extension://${id}/panel.html`); await wait(300);
+const P=await ctx.newPage(); await P.goto(panelUrl); await wait(300);
 ok('空状态提示',()=>0); console.log('  notice:',await P.locator('#notice').innerText());
 const C=await ctx.newPage(); await C.goto('https://claude.ai/code'); await wait(1200);
 let s=await st(); console.log(s);
@@ -24,9 +20,18 @@ await C.evaluate(()=>set('登录页改版','')); await wait(800); s=await st(); 
 await C.evaluate(()=>set('登录页改版','Running')); await wait(800); s=await st(); ok('回复后→黄',()=>assert.equal(s['登录页改版'],'running/local'));
 await C.evaluate(()=>set('登录页改版','Awaiting input')); await wait(800);
 await P.bringToFront(); await P.screenshot({path:path.join(out,'1-status.png')});
-// 切换
-await P.getByRole('button',{name:/周末菜单 Chat/}).click(); await wait(1200);
-ok('点击切换(不重载)',()=>assert.match(C.url(),/chat.*0003$/)); console.log('  spa clicks',await C.evaluate(()=>window.spa));
+// 切换：没开着→新标签页；开着→跳过去，且不动任何现有页面
+const at=async()=>sw.evaluate(async()=>(await chrome.tabs.query({active:true}))[0]?.url);
+const row=t=>P.locator('.row',{hasText:t}).locator('.open');
+await C.evaluate(()=>{box.value='写了一半';window.mark=1});
+let n=ctx.pages().length; await row('周末菜单').click(); await wait(1200);
+ok('没开着→新开标签页',()=>assert.equal(ctx.pages().length,n+1));
+const M=ctx.pages().at(-1); await M.evaluate(()=>{window.mark='留在原处'}); let a=await at(); ok('新标签页在前台',()=>assert.match(a,/chat.*0003$/));
+ok('原来的页面没被覆盖',()=>assert.match(C.url(),/\/code$/)); let v=await C.evaluate(()=>[box.value,window.mark]); ok('原页面内容还在',()=>assert.deepEqual(v,['写了一半',1]));
+await P.bringToFront(); await row('周末菜单').click(); await wait(600); a=await at();
+ok('已经开着→跳过去',()=>{assert.equal(ctx.pages().length,n+1);assert.match(a,/chat.*0003$/)}); v=await M.evaluate(()=>window.mark); ok('跳过去时不刷新',()=>assert.equal(v,'留在原处'));
+await P.bringToFront(); await P.evaluate(()=>{const b=[...document.querySelectorAll('.row')].find(r=>r.textContent.includes('读书笔记')).querySelector('.open');b.click();b.click();b.click()}); await wait(1200);
+ok('连点三下只开一个',()=>assert.equal(ctx.pages().length,n+2));
 s=await st(); ok('看过→仍是已完成',()=>assert.equal(s['周末菜单'],'done*'));
 await P.bringToFront(); const order0=await P.locator('.row.done .title').allInnerTexts();
 await P.getByRole('button',{name:/读书笔记汇总 Cowork/}).click(); await wait(1000); await P.bringToFront(); await P.getByRole('button',{name:/周末菜单 Chat/}).click(); await wait(1000);
@@ -89,4 +94,4 @@ await P.emulateMedia({colorScheme:'dark'}); await P.reload(); await wait(400); a
 // 新标签页 / 关掉所有页面后
 const n0=ctx.pages().length; await P.locator('.row',{hasText:'接口文档'}).locator('.open').click({modifiers:['ControlOrMeta']}); let ms=0; while(ctx.pages().length<n0+1&&ms<8000){await wait(100);ms+=100} console.log('  新标签页用时',ms,'ms'); ok('新标签页',()=>assert.equal(ctx.pages().length,n0+1));
 for(const p of ctx.pages()) if(p.url().includes('claude.ai')) await p.close(); await wait(400); console.log('  notice:',await P.locator('#notice').innerText());
-console.log('errors:',errs); await ctx.close();
+console.log('errors:',errs); if(errs.length) process.exitCode=1; await close();

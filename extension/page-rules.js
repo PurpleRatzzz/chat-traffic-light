@@ -119,15 +119,5 @@
     return found;
   }
 
-  function linkTo(id) {
-    let hidden = null;
-    for (const a of document.querySelectorAll('a[href]')) {
-      if (parseUrl(a.getAttribute('href'))?.id !== id) continue;
-      if (shown(a)) return a;
-      hidden ||= a;
-    }
-    return hidden;
-  }
-
-  globalThis.PageRules = { parseUrl, readPage, linkTo };
+  globalThis.PageRules = { parseUrl, readPage };
 })();

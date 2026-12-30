@@ -33,26 +33,25 @@ async function noteTab(tabId, kinds) {
   await chrome.storage.session.set({ tabs });
 }
 
+let opening = Promise.resolve(); // 一个一个来，免得连点时重复打开
+
+// 已经开着就跳过去（不刷新、不改动那个页面）；没开着就新开标签页。绝不占用现有的页面。
 async function openConversation({ id, newTab, windowId }) {
   const { items = {} } = await chrome.storage.local.get('items');
   const url = PageRules.parseUrl(items[id]?.url)?.url;
   if (!url) return;
-  const tabs = await chrome.tabs.query({ url: CLAUDE });
   const here = (t) => t.windowId === windowId;
-  const byRecent = (a, b) => here(b) - here(a) || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0);
+  // pendingUrl：刚点开还没加载完的也算开着，连点两下不会开出两个
+  const open = (await chrome.tabs.query({}))
+    .filter((t) => PageRules.parseUrl(t.pendingUrl || t.url)?.id === id)
+    .sort((a, b) => here(b) - here(a) || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0];
 
-  const already = tabs.filter((t) => PageRules.parseUrl(t.url)?.id === id).sort(byRecent)[0];
-  const target = already ?? tabs.find((t) => t.active && here(t)) ?? tabs.sort(byRecent)[0];
-
-  if (newTab || !target) {
-    await chrome.tabs.create({ url, windowId });
+  if (open && !newTab) {
+    await chrome.tabs.update(open.id, { active: true });
+    if (!here(open)) await chrome.windows.update(open.windowId, { focused: true });
   } else {
-    await chrome.tabs.update(target.id, { active: true });
-    if (!here(target)) await chrome.windows.update(target.windowId, { focused: true });
-    if (!already) {
-      const ok = await chrome.tabs.sendMessage(target.id, { t: 'go', id, url }).catch(() => false);
-      if (!ok) await chrome.tabs.update(target.id, { url });
-    }
+    const [current] = await chrome.tabs.query({ active: true, windowId });
+    await chrome.tabs.create({ url, windowId, ...(current && { index: current.index + 1 }) });
   }
   await mutate((all) => State.markViewed(all, id));
 }
@@ -62,7 +61,7 @@ const handlers = {
     if (sender.tab) await noteTab(sender.tab.id, msg.kinds);
     await mutate((items) => State.applyReport(items, msg, Date.now()));
   },
-  open: openConversation,
+  open: (msg) => (opening = opening.then(() => openConversation(msg)).catch((e) => console.error(e))),
   ack: ({ id }) => mutate((items) => State.acknowledge(items, id, Date.now())),
   archive: ({ ids, on }) => mutate((items) => State.setArchived(items, ids, on)),
 };

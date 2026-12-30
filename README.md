@@ -4,7 +4,7 @@ A Chrome side panel that lists your claude.ai Chat, Cowork and Code conversation
 
 [中文说明](#中文说明)
 
-![The panel sorted by status, sorted by group, and a row with its archive button](docs/screenshot.png)
+![Three views of the panel: sorted by status, sorted by group with a row's archive button showing, and the text size and language settings](docs/screenshot.png)
 
 > Unofficial. Works with claude.ai, but is not affiliated with or endorsed by Anthropic.
 
@@ -20,10 +20,20 @@ A Chrome side panel that lists your claude.ai Chat, Cowork and Code conversation
 
 ## What it does
 
-- Click a conversation to switch to it. Cmd/Ctrl-click opens a new tab
+- Click a conversation to go to it. If it's already open in a tab, you're taken to that tab exactly as you left it; if not, it opens in a new tab. Your current page is never replaced
 - Two levels of groups. Drag conversations in, or use the ⋯ menu
 - Archive with the button or <kbd>E</kbd>. This only tidies the panel; nothing changes on claude.ai
-- Text size from 80% to 200%, and 12 interface languages
+- Text size from 80% to 200%
+
+## Languages
+
+The panel follows your browser's language, or you can pick one under **Aa**:
+
+English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Español · Português (Brasil) · Français · Deutsch · Italiano · Bahasa Indonesia · हिन्दी
+
+Translations other than Simplified Chinese haven't been reviewed by native speakers yet. Corrections are welcome in `extension/i18n.js`.
+
+This is the language of the panel only. claude.ai itself needs to be in English for statuses to be recognised.
 
 ## Install
 
@@ -53,7 +63,10 @@ No build step: `extension/` is the extension.
 npm install
 npx playwright install chromium
 npm test
+npm run screenshot   # rebuilds docs/screenshot.png
 ```
+
+Tests need `openssl`. They run against a local stand-in for claude.ai, never the real site.
 
 | File | Role |
 | --- | --- |
@@ -72,7 +85,13 @@ Chrome 侧边面板，把 claude.ai 的 Chat、Cowork 和 Code 对话列在一�
 
 **灯**：黄色等你回复，红色失败，蓝色运行中，绿色已完成，灰色是装扩展前的旧对话。完成的对话会一直留在列表里，直到你继续聊或归档；标题加粗表示还没点开过。
 
-**功能**：点击切换；两级分组，可以拖动；点按钮或按 <kbd>E</kbd> 归档，只影响面板，不影响 claude.ai；字号 80% 到 200%；12 种界面语言。
+**功能**
+- 点击切换：对话已经开着就跳到那个标签页，页面保持原样；没开着就新开标签页。不会占用你当前的页面
+- 两级分组，可以拖动
+- 点按钮或按 <kbd>E</kbd> 归档，只影响面板，不影响 claude.ai
+- 字号 80% 到 200%
+
+**面板语言**：默认跟随浏览器，也可以在 **Aa** 里选。支持英语、简体中文、繁体中文、日语、韩语、西班牙语、葡萄牙语（巴西）、法语、德语、意大利语、印尼语、印地语。除简体中文外，译文还没有母语者审过。
 
 **安装**
 1. 下载这个仓库，解压到固定位置

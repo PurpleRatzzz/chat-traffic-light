@@ -3,7 +3,7 @@
   'use strict';
   globalThis.__lightsStop?.(); // 扩展更新后重新注入时，先停掉旧的
 
-  const { parseUrl, readPage, linkTo } = PageRules;
+  const { parseUrl, readPage } = PageRules;
   const last = new Map(); // id -> {signal, title, env}
   let lastViewed = null, lastKinds = '', timer = 0, heartbeatAt = 0;
 
@@ -52,15 +52,6 @@
   addEventListener('blur', soon);
   document.addEventListener('visibilitychange', soon);
 
-  function onMessage(msg, _sender, reply) {
-    if (msg.t !== 'go') return;
-    // 优先点页面自己的链接（不用整页重载），没成功再直接跳转。
-    linkTo(msg.id)?.click();
-    setTimeout(() => { if (parseUrl(location.href)?.id !== msg.id) location.assign(msg.url); }, 700);
-    reply(true);
-  }
-  chrome.runtime.onMessage.addListener(onMessage);
-
   function stop() {
     observer.disconnect();
     clearInterval(poll);
@@ -68,7 +59,6 @@
     removeEventListener('focus', soon);
     removeEventListener('blur', soon);
     document.removeEventListener('visibilitychange', soon);
-    try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* 旧版本已失效 */ }
   }
   globalThis.__lightsStop = stop;
   scan();
