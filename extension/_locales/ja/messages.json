@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "チャット信号機"
+  },
+  "description": {
+    "message": "claude.ai の Chat と Code のチャットをサイドパネルにまとめ、完了・実行中・返信待ち・失敗を色で表示します。非公式ツールです。"
+  }
+}

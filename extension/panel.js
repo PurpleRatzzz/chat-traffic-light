@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const list = $('#list'), menu = $('#menu'), toast = $('#toast'), notice = $('#notice');
 
-const LIGHTS = ['attention', 'failed', 'running', 'done', 'idle'];
+const LIGHTS = ['done', 'running', 'attention', 'failed', 'idle']; // 也是显示顺序
 const { t } = I18n;
 const KIND = { chat: 'Chat', cowork: 'Cowork', code: 'Code' };
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -11,7 +11,7 @@ let items = {};
 // list: {id, name, parent}，parent 为空是一级；数组顺序就是显示顺序
 // order: 对话的先后，全由用户拖出来，不随状态变化
 let groups = { list: [], assign: {}, order: [] };
-let ui = { view: 'status', scale: 1, lang: 'auto', folded: { idle: true, archive: true } };
+let ui = { view: 'status', scale: 1, lang: 'auto', folded: { archive: true }, v: 2 };
 let query = '';                                 // 归档里的搜索
 let hoverId = null;
 let filter = null, currentId = null, windowId = null;
@@ -85,7 +85,7 @@ function statusView(rows) {
     if (!mine.length) return [];
     return [el('section', {},
       head({ key: s, name: t(s), count: mine.length, sweep: mine }),
-      ...(ui.folded[s] ? [] : mine.map((i) => row(i, true))))];
+      ...(ui.folded[s] ? [] : mine.map((i) => row(i))))];
   });
 }
 
@@ -104,10 +104,9 @@ function groupView(rows) {
         const mine = inGroup(s.id);
         if (filter && !mine.length) continue;
         const box = el('div', { class: 'sub', 'data-gid': s.id }, head({ key: s.id, name: s.name, tally: mine, group: s, sweep: mine }));
-        if (!ui.folded[s.id]) box.append(...(mine.length ? mine.map((i) => row(i)) : [hint(t('dropHere'))]));
+        if (!ui.folded[s.id]) box.append(...mine.map((i) => row(i)));
         sec.append(box);
       }
-      if (!everything.length && !subs.length) sec.append(hint(t('dropHere')));
     }
     out.push(sec);
   }
@@ -128,10 +127,10 @@ function archiveView() {
   if (!all.length) return [];
   const sec = el('section', { class: 'archive' }, head({ key: 'archive', name: t('archived'), count: all.length }));
   if (ui.folded.archive) return [sec];
-  const rows = all.map((i) => row(i, true));
+  const rows = all.map((i) => row(i));
   const match = () => {
     const q = query.trim().toLowerCase();
-    for (const r of rows) r.hidden = !!q && !r.textContent.toLowerCase().includes(q);
+    for (const r of rows) r.hidden = !!q && !$('.open', r).title.toLowerCase().includes(q);
   };
   const box = el('input', { class: 'search', type: 'search', placeholder: t('searchArchive'), 'aria-label': t('searchArchive'), 'data-key': 'search',
     oninput: () => { query = box.value; match(); },
@@ -167,15 +166,16 @@ function head({ key, name, count, tally, group, sweep }) {
   return h;
 }
 
-function row(i, showGroup) {
+function row(i) {
   const g = byId(groupOf(i.id));
-  const path = showGroup && g ? [byId(g.parent)?.name, g.name].filter(Boolean).join(' / ') : '';
-  const meta = KIND[i.kind] + (i.env ? ' · ' + t(i.env) : '') + (path ? '  ·  ' + path : '');
+  const path = g ? [byId(g.parent)?.name, g.name].filter(Boolean).join(' / ') : '';
+  // 类型、位置、分组只放在悬停提示里
+  const tip = [i.title, [t(i.status), KIND[i.kind] + (i.env ? ' · ' + t(i.env) : ''), path].filter(Boolean).join(' · ')].join('\n');
   const r = el('div', { class: `row ${i.status}${i.seen ? ' seen' : ''}${i.id === currentId ? ' current' : ''}`, draggable: ui.view === 'groups' && !i.archived ? 'true' : null, 'data-id': i.id },
-    el('button', { type: 'button', class: 'open', title: i.title, 'data-key': 'r:' + i.id, 'aria-current': i.id === currentId ? 'page' : null,
+    el('button', { type: 'button', class: 'open', title: tip, 'data-key': 'r:' + i.id, 'aria-current': i.id === currentId ? 'page' : null,
       onclick: (e) => open(i.id, e.metaKey || e.ctrlKey) },
       el('i', { class: 'light ' + i.status, role: 'img', 'aria-label': t(i.status) }),
-      el('span', { class: 'what' }, el('span', { class: 'title' }, i.title), el('span', { class: 'meta' }, meta))),
+      el('span', { class: 'title' }, i.title)),
     el('button', { type: 'button', class: 'icon', title: `${t(i.archived ? 'unarchive' : 'archive')} (E)`, 'aria-label': `${t(i.archived ? 'unarchive' : 'archive')}: ${i.title}`, onclick: () => archive([i.id], !i.archived) }, boxIcon(i.archived)),
     el('button', { type: 'button', class: 'icon more', 'aria-label': t('more', { t: i.title }), 'aria-haspopup': 'menu', onclick: (e) => openMenu(i.id, e.currentTarget) }, '⋯'));
   r.addEventListener('pointerenter', () => { hoverId = i.id; });
@@ -496,6 +496,8 @@ function stepScale(d) {
 }
 function applyLang() {
   I18n.setLang(ui.lang);
+  document.title = t('name');
+  chrome.action.setTitle({ title: t('name') }); // 工具栏提示能跟着面板语言走；面板顶栏的名字由 Chrome 决定
   for (const n of document.querySelectorAll('[data-i18n]')) { n.textContent = t(n.dataset.i18n); if (n.closest('.signal')) n.title = n.textContent; }
   for (const n of document.querySelectorAll('[data-i18n-label]')) { n.setAttribute('aria-label', t(n.dataset.i18nLabel)); if (n.matches('button')) n.title = t(n.dataset.i18nLabel); }
   $('#lang').replaceChildren(el('option', { value: 'auto' }, t('auto')), ...Object.entries(I18n.LANGS).map(([v, name]) => el('option', { value: v, lang: v }, name)));
@@ -531,7 +533,8 @@ for (const ev of [chrome.tabs.onActivated, chrome.tabs.onUpdated, chrome.tabs.on
   groups = { ...groups, ...saved.groups };
   ready = true;
   ensureOrder();
-  ui = { ...ui, ...saved.ui, folded: { ...ui.folded, ...saved.ui?.folded } };
+  // 旧版默认折叠了“更早的”，升级时统一重置一次：全部展开，只收起归档
+  ui = saved.ui?.v === ui.v ? { ...ui, ...saved.ui } : { ...ui, ...saved.ui, folded: ui.folded, v: ui.v };
   if (!saved.ui?.lang && saved.items) ui.lang = 'zh-CN'; // 从只有中文的旧版升级上来，保持中文
   applyScale();
   applyLang();

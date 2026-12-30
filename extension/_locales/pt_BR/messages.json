@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Semáforo de chats"
+  },
+  "description": {
+    "message": "Veja quais chats e sessões do Code no claude.ai terminaram, estão rodando, esperam você ou falharam. Não oficial."
+  }
+}

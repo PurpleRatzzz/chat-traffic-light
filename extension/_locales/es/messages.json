@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Semáforo de chats"
+  },
+  "description": {
+    "message": "Mira qué chats y sesiones de Code de claude.ai están listos, en curso, te esperan o fallaron, en un panel lateral. No oficial."
+  }
+}

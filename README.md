@@ -1,8 +1,8 @@
-# Chat Traffic Light 对话红绿灯
+# Chat Traffic Light
 
 A Chrome side panel that lists your claude.ai Chat, Cowork and Code conversations together, with a light for each one, so you can see what is running, what is done and what is waiting for you.
 
-[中文说明](#中文说明)
+[中文说明](#对话红绿灯中文说明)
 
 ![Three views of the panel: sorted by status, sorted by group with a row's archive button showing, and the text size and language settings](docs/screenshot.png)
 
@@ -12,10 +12,10 @@ A Chrome side panel that lists your claude.ai Chat, Cowork and Code conversation
 
 | Light | Meaning |
 | --- | --- |
+| Green | Done. Stays listed until it runs again or you archive it. A bold title means you haven't opened it yet |
+| Blue | Running |
 | Yellow | Waiting for your input. Opening it doesn't clear it; replying does |
 | Red | Failed |
-| Blue | Running |
-| Green | Done. Stays listed until it runs again or you archive it. A bold title means you haven't opened it yet |
 | Grey | Older conversations from before you installed the extension |
 
 ## What it does
@@ -33,6 +33,8 @@ The panel follows your browser's language, or you can pick one under **Aa**:
 English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Español · Português (Brasil) · Français · Deutsch · Italiano · Bahasa Indonesia · हिन्दी
 
 Translations other than Simplified Chinese haven't been reviewed by native speakers yet. Corrections are welcome in `extension/i18n.js`.
+
+The name in Chrome's own side panel header follows Chrome's language, not this setting.
 
 This is the language of the panel only. claude.ai itself needs to be in English for statuses to be recognised.
 
@@ -78,13 +80,13 @@ Tests need `openssl`. They run against a local stand-in for claude.ai, never the
 
 ---
 
-## 中文说明
+## 对话红绿灯（中文说明）
 
 Chrome 侧边面板，把 claude.ai 的 Chat、Cowork 和 Code 对话列在一起，用灯标出哪些在跑、哪些做完了、哪些在等你。
 
 > 非官方工具，适用于 claude.ai，与 Anthropic 无关。
 
-**灯**：黄色等你回复，红色失败，蓝色运行中，绿色已完成，灰色是装扩展前的旧对话。完成的对话会一直留在列表里，直到你继续聊或归档；标题加粗表示还没点开过。
+**灯**：绿色已完成，蓝色运行中，黄色等你回复，红色失败，灰色是装扩展前的旧对话。完成的对话会一直留在列表里，直到你继续聊或归档；标题加粗表示还没点开过。
 
 **功能**
 - 点击切换：对话已经开着就跳到那个标签页，页面保持原样；没开着就新开标签页。不会占用你当前的页面

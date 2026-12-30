@@ -20,6 +20,10 @@ await C.evaluate(()=>set('登录页改版','')); await wait(800); s=await st(); 
 await C.evaluate(()=>set('登录页改版','Running')); await wait(800); s=await st(); ok('回复后→黄',()=>assert.equal(s['登录页改版'],'running/local'));
 await C.evaluate(()=>set('登录页改版','Awaiting input')); await wait(800);
 await P.bringToFront(); await P.screenshot({path:path.join(out,'1-status.png')});
+let q=await P.locator('.signal span').allInnerTexts(); ok('状态顺序',()=>assert.deepEqual(q,['已完成','运行中','等你回复','失败']));
+q=await P.locator('section > .head .name').allInnerTexts(); ok('列表按同样顺序',()=>assert.deepEqual(q,['已完成','运行中','等你回复','更早的'])); q=await P.locator('.fold[aria-expanded=false]').count(); ok('默认全部展开',()=>assert.equal(q,0));
+q=await P.locator('.row').allInnerTexts(); ok('每行只有标题',()=>assert.ok(q.every(x=>!x.includes('\n')&&!/Chat|Cowork|Code|本机|云端/.test(x)),q.join('|')));
+q=await P.evaluate(async()=>[document.title,await chrome.action.getTitle({})]); ok('名字只有中文',()=>assert.deepEqual(q,['对话红绿灯','对话红绿灯']));
 // 切换：没开着→新标签页；开着→跳过去，且不动任何现有页面
 const at=async()=>sw.evaluate(async()=>(await chrome.tabs.query({active:true}))[0]?.url);
 const row=t=>P.locator('.row',{hasText:t}).locator('.open');
@@ -34,7 +38,7 @@ await P.bringToFront(); await P.evaluate(()=>{const b=[...document.querySelector
 ok('连点三下只开一个',()=>assert.equal(ctx.pages().length,n+2));
 s=await st(); ok('看过→仍是已完成',()=>assert.equal(s['周末菜单'],'done*'));
 await P.bringToFront(); const order0=await P.locator('.row.done .title').allInnerTexts();
-await P.getByRole('button',{name:/读书笔记汇总 Cowork/}).click(); await wait(1000); await P.bringToFront(); await P.getByRole('button',{name:/周末菜单 Chat/}).click(); await wait(1000);
+await P.getByRole('button',{name:/^已完成 ?读书笔记汇总/}).click(); await wait(1000); await P.bringToFront(); await P.getByRole('button',{name:/^已完成 ?周末菜单/}).click(); await wait(1000);
 await C.reload(); await wait(1000); await P.bringToFront(); const order1=await P.locator('.row.done .title').allInnerTexts(); ok('来回切换后列表和顺序不变',()=>assert.deepEqual(order1,order0)); console.log('  ',order1);
 await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'1b-pinned.png')});
 // 分组
@@ -78,7 +82,7 @@ await dnd(H('资料'),U('文档'),'before'); o=await heads('.sub > .head'); ok('
 await dnd(H('文档'),H('做项目'),'before'); o=await P.evaluate(()=>[...document.querySelectorAll('.sub')].map(x=>x.parentElement.querySelector('.name').textContent+'/'+x.querySelector('.name').textContent)); ok('子分组搬到别的分组',()=>assert.deepEqual(o,['做项目/小工具','做项目/文档','工作/资料']));
 await dnd(H('文档'),H('工作'),'before'); 
 let L=await rowsIn('未分组'); await dnd(R(L.at(-1)),R(L[0]),'before'); let L2=await rowsIn('未分组'); ok('拖动对话排序',()=>assert.deepEqual(L2,[L.at(-1),...L.slice(0,-1)]));
-const victim=L2[1]; const was=await C.evaluate(t=>data.find(d=>d.t===t).s,victim); await C.evaluate(t=>set(t,'Awaiting input'),victim); await wait(900); o=await rowsIn('未分组'); ok('状态变化后位置不动',()=>assert.deepEqual(o,L2));
+const victim='状态面板 Running 测试'; assert.ok(L2.includes(victim)); const was=await C.evaluate(t=>data.find(d=>d.t===t).s,victim); await C.evaluate(t=>set(t,'Awaiting input'),victim); await wait(900); o=await rowsIn('未分组'); ok('状态变化后位置不动',()=>assert.deepEqual(o,L2));
 await C.evaluate(t=>set(t,'Running'),victim); await wait(700); await C.evaluate(([t,w])=>set(t,w),[victim,was]); await wait(700); o=await rowsIn('未分组'); ok('跑完后位置也不动',()=>assert.deepEqual(o,L2));
 await dnd(R('登录页改版'),R('图片压缩脚本'),'after'); o=await rowsIn('小工具'); ok('拖到别组的指定位置',()=>assert.deepEqual(o,['图片压缩脚本','登录页改版']));
 await R('登录页改版').locator('.open').focus(); await P.keyboard.press('Alt+ArrowUp'); await wait(200); o=await rowsIn('小工具'); ok('Alt+↑',()=>assert.deepEqual(o,['登录页改版','图片压缩脚本']));
@@ -100,7 +104,7 @@ await P.mouse.move(5,5); await P.screenshot({path:path.join(out,'7-archive.png')
 await C.reload(); await wait(1200); assert.ok((await arch()).includes('读书笔记汇总')); console.log('PASS 刷新页面仍归档');
 await C.evaluate(()=>set('周末菜单','Running')); await wait(800); assert.ok(!(await arch()).includes('周末菜单')); console.log('PASS 继续聊→自动回来'); await C.evaluate(()=>set('读书笔记汇总','Running')); await wait(800); await C.evaluate(()=>set('读书笔记汇总','Unread response')); await wait(800); s=await st(); ok('再次跑完→未看的已完成',()=>assert.equal(s['读书笔记汇总'],'done')); ok('正开着的那条算看过',()=>assert.match(s['周末菜单'],/running|done\*/));
 g=await sw.evaluate(async()=>(await chrome.storage.local.get('groups')).groups); assert.equal(Object.values(g.assign).length,4); console.log('PASS 归档保留分组');
-const col=await P.evaluate(()=>['attention','failed','running','done'].map(k=>{const c=getComputedStyle(document.querySelector('.signal .light.'+k));return k+':'+(k==='running'?c.borderTopColor:c.backgroundColor)})); console.log(' ',col);
+const col=await P.evaluate(()=>['attention','failed','running','done'].map(k=>{const c=getComputedStyle(document.querySelector('.signal .light.'+k));return k+':'+c.backgroundColor})); console.log(' ',col);
 await P.locator('.archive .fold').click();
 // 删除+撤销
 await P.locator('.head',{hasText:'工作'}).hover(); await P.getByRole('button',{name:'删除分组「工作」'}).click(); await wait(200);

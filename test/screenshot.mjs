@@ -17,7 +17,7 @@ const groups = {
   assign: { session_01AAA: 'fe', session_01CCC: 'fe', session_01BBB: 'docs', [chat(1).slice(6)]: 'home', [chat(2).slice(6)]: 'home' },
 };
 
-const { ctx, sw, panelUrl, close } = await launch({ initData, viewport: { width: 340, height: 520 }, deviceScaleFactor: 2 });
+const { ctx, sw, panelUrl, close } = await launch({ initData, viewport: { width: 340, height: 440 }, deviceScaleFactor: 2 });
 await sw.evaluate((g) => chrome.storage.local.set({ groups: g, ui: { lang: 'en' } }), groups);
 const page = await ctx.newPage();
 await page.goto('https://claude.ai/code');
@@ -31,13 +31,13 @@ await shoot();
 await panel.locator('[data-view=groups]').click();
 await panel.locator('.row', { hasText: 'Weekend menu' }).hover();
 await shoot();
-await panel.mouse.move(5, 515);
+await panel.mouse.move(5, 435);
 await panel.locator('#settings-toggle').click();
 await shoot();
 
 const sheet = await ctx.newPage();
-await sheet.setViewportSize({ width: 340 * 3 + 20 * 4, height: 560 });
-await sheet.setContent(`<body style="margin:0;padding:20px;display:flex;gap:20px;background:#d6d6d2">${shots.map((s) => `<img width=340 height=520 src="data:image/png;base64,${s}">`).join('')}`);
+await sheet.setViewportSize({ width: 340 * 3 + 20 * 4, height: 480 });
+await sheet.setContent(`<body style="margin:0;padding:20px;display:flex;gap:20px;background:#d6d6d2">${shots.map((s) => `<img width=340 height=440 src="data:image/png;base64,${s}">`).join('')}`);
 await sheet.waitForTimeout(300);
 await sheet.screenshot({ path: path.join(here, '../docs/screenshot.png') });
 await close();

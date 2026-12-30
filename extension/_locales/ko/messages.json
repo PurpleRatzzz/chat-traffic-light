@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "채팅 신호등"
+  },
+  "description": {
+    "message": "claude.ai의 Chat과 Code 대화를 사이드 패널에 모아 완료, 실행 중, 답변 대기, 실패를 색으로 보여 줍니다. 비공식 도구입니다."
+  }
+}

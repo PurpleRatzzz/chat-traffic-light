@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Chat Traffic Light 对话红绿灯</title>
+<title></title>
 <link rel="stylesheet" href="panel.css">
 </head>
 <body>
 <header>
   <div class="signals" role="group" data-i18n-label="filterBy">
+    <button type="button" class="signal" data-filter="done" aria-pressed="false"><i class="light done"></i><b>0</b><span data-i18n="done"></span></button>
+    <button type="button" class="signal" data-filter="running" aria-pressed="false"><i class="light running"></i><b>0</b><span data-i18n="running"></span></button>
     <button type="button" class="signal" data-filter="attention" aria-pressed="false"><i class="light attention"></i><b>0</b><span data-i18n="attention"></span></button>
     <button type="button" class="signal" data-filter="failed" aria-pressed="false"><i class="light failed"></i><b>0</b><span data-i18n="failed"></span></button>
-    <button type="button" class="signal" data-filter="running" aria-pressed="false"><i class="light running"></i><b>0</b><span data-i18n="running"></span></button>
-    <button type="button" class="signal" data-filter="done" aria-pressed="false"><i class="light done"></i><b>0</b><span data-i18n="done"></span></button>
   </div>
   <div class="bar">
     <div class="views" role="group" data-i18n-label="arrange">

@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Chat-Ampel"
+  },
+  "description": {
+    "message": "Zeigt im Seitenbereich, welche Chats und Code-Sitzungen auf claude.ai fertig sind, laufen, warten oder Fehler haben. Inoffiziell."
+  }
+}

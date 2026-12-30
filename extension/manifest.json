@@ -1,19 +1,49 @@
 {
   "manifest_version": 3,
-  "name": "Chat Traffic Light 对话红绿灯",
-  "version": "0.4.0",
-  "description": "把 Claude 的 Chat 和 Code 对话列在一个侧边面板里：黄灯等你回复，蓝灯运行中，绿灯已完成，红灯失败。支持两级分组和归档。",
+  "default_locale": "en",
+  "name": "__MSG_name__",
+  "version": "0.5.0",
+  "description": "__MSG_description__",
   "minimum_chrome_version": "123",
-  "permissions": ["sidePanel", "storage", "scripting"],
-  "host_permissions": ["https://claude.ai/*"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [
-    { "matches": ["https://claude.ai/*"], "js": ["page-rules.js", "content.js"], "run_at": "document_idle" }
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "scripting"
   ],
-  "side_panel": { "default_path": "panel.html" },
-  "action": {
-    "default_title": "Chat Traffic Light 对话红绿灯",
-    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "host_permissions": [
+    "https://claude.ai/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
   },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "content_scripts": [
+    {
+      "matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "page-rules.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "__MSG_name__",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
 }

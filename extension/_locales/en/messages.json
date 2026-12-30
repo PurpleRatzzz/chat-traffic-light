@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Chat Traffic Light"
+  },
+  "description": {
+    "message": "See which claude.ai Chat and Code sessions are done, running, waiting for you or failed, in one side panel. Unofficial."
+  }
+}
