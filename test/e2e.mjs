@@ -66,6 +66,25 @@ const kept=await P.locator('.sub',{hasText:'说明书'}).locator('.row').count()
 await ren('说明书'); await P.locator('.naming').fill('不要'); await P.locator('.naming').press('Escape'); await wait(150); nn=await names(); ok('Esc 取消',()=>assert.ok(nn.includes('说明书')));
 await ren('说明书'); await mk('  '); await wait(150); nn=await names(); ok('空名字保留原名',()=>assert.ok(nn.includes('说明书')));
 await ren('说明书'); await mk('文档'); await wait(150); await ren('工作'); await mk('上班'); await wait(150); nn=await names(); ok('一级分组改名',()=>assert.ok(nn.includes('上班'))); await ren('上班'); await mk('工作'); await wait(150);
+// 手动排序
+await P.bringToFront(); await P.setViewportSize({width:340,height:1000});
+const heads=async(sel)=>P.locator(sel).evaluateAll(x=>x.map(h=>h.querySelector('.name').textContent));
+const top=()=>heads('section[data-gid] > .head'), rowsIn=async(g)=>P.evaluate(g=>[...[...document.querySelectorAll('[data-gid]')].find(b=>b.querySelector('.name').textContent===g).children].filter(x=>x.matches('.row')).map(x=>x.querySelector('.title').textContent),g);
+const dnd=async(from,to,where)=>{const f=await from.boundingBox(),t=await to.boundingBox();await P.mouse.move(f.x+60,f.y+f.height/2);await P.mouse.down();await P.mouse.move(f.x+64,f.y+f.height/2+6,{steps:3});await P.mouse.move(t.x+60,t.y+(where==='before'?4:t.height-4),{steps:6});await P.screenshot({path:path.join(out,'11-drag.png')});await P.mouse.up();await wait(250)};
+const H=t=>P.locator('.head',{has:P.locator('.name',{hasText:new RegExp('^'+t+'$')})}), R=t=>P.locator('.row',{hasText:t}).first(), S=t=>P.locator('section[data-gid]',{has:P.locator('> .head .name',{hasText:new RegExp('^'+t+'$')})}), U=t=>P.locator('.sub',{hasText:t}).first();
+let o=await top(); ok('初始分组顺序',()=>assert.deepEqual(o,['工作','做项目','未分组']));
+await dnd(H('做项目'),S('工作'),'before'); o=await top(); ok('拖动一级分组',()=>assert.deepEqual(o,['做项目','工作','未分组']));
+await dnd(H('资料'),U('文档'),'before'); o=await heads('.sub > .head'); ok('拖动子分组',()=>assert.deepEqual(o,['小工具','资料','文档']));
+await dnd(H('文档'),H('做项目'),'before'); o=await P.evaluate(()=>[...document.querySelectorAll('.sub')].map(x=>x.parentElement.querySelector('.name').textContent+'/'+x.querySelector('.name').textContent)); ok('子分组搬到别的分组',()=>assert.deepEqual(o,['做项目/小工具','做项目/文档','工作/资料']));
+await dnd(H('文档'),H('工作'),'before'); 
+let L=await rowsIn('未分组'); await dnd(R(L.at(-1)),R(L[0]),'before'); let L2=await rowsIn('未分组'); ok('拖动对话排序',()=>assert.deepEqual(L2,[L.at(-1),...L.slice(0,-1)]));
+const victim=L2[1]; const was=await C.evaluate(t=>data.find(d=>d.t===t).s,victim); await C.evaluate(t=>set(t,'Awaiting input'),victim); await wait(900); o=await rowsIn('未分组'); ok('状态变化后位置不动',()=>assert.deepEqual(o,L2));
+await C.evaluate(t=>set(t,'Running'),victim); await wait(700); await C.evaluate(([t,w])=>set(t,w),[victim,was]); await wait(700); o=await rowsIn('未分组'); ok('跑完后位置也不动',()=>assert.deepEqual(o,L2));
+await dnd(R('登录页改版'),R('图片压缩脚本'),'after'); o=await rowsIn('小工具'); ok('拖到别组的指定位置',()=>assert.deepEqual(o,['图片压缩脚本','登录页改版']));
+await R('登录页改版').locator('.open').focus(); await P.keyboard.press('Alt+ArrowUp'); await wait(200); o=await rowsIn('小工具'); ok('Alt+↑',()=>assert.deepEqual(o,['登录页改版','图片压缩脚本']));
+await P.reload(); await wait(500); o=await rowsIn('小工具'); L=await rowsIn('未分组'); ok('重开面板顺序保留',()=>{assert.deepEqual(o,['登录页改版','图片压缩脚本']);assert.deepEqual(L,L2)});
+await C.evaluate(()=>{data.push({k:'chat',h:C(7),t:'刚新建的对话',s:'Running'});draw()}); await wait(900); o=await rowsIn('未分组'); ok('新对话加在最前，其余不动',()=>assert.deepEqual(o,['刚新建的对话',...L2]));
+await C.evaluate(()=>{data.pop();draw()}); await dnd(R('登录页改版'),H('做项目'),'before'); await dnd(H('工作'),S('做项目'),'before'); await P.setViewportSize({width:340,height:720});
 // 失败
 await C.evaluate(()=>set('接口文档整理','Failed')); await wait(800); s=await st(); ok('失败→红',()=>assert.equal(s['接口文档整理'],'failed/local'));
 await P.bringToFront(); await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'2-groups.png')});

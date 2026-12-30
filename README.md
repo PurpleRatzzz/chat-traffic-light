@@ -22,6 +22,7 @@ A Chrome side panel that lists your claude.ai Chat, Cowork and Code conversation
 
 - Click a conversation to go to it. If it's already open in a tab, you're taken to that tab exactly as you left it; if not, it opens in a new tab. Your current page is never replaced
 - Two levels of groups you can rename. Drag conversations in, or use the ⋯ menu
+- Drag groups, subgroups and conversations into any order, or press Alt+↑/↓. The order is yours: a status change never moves anything within a group
 - Archive with the button or <kbd>E</kbd>. This only tidies the panel; nothing changes on claude.ai
 - Text size from 80% to 200%
 
@@ -87,7 +88,8 @@ Chrome 侧边面板，把 claude.ai 的 Chat、Cowork 和 Code 对话列在一�
 
 **功能**
 - 点击切换：对话已经开着就跳到那个标签页，页面保持原样；没开着就新开标签页。不会占用你当前的页面
-- 两级分组，可以拖动、重命名
+- 两级分组，可以重命名
+- 分组、子分组和对话都能拖动排序（或按 Alt+↑/↓），顺序固定，状态变化不会让它们换位置
 - 点按钮或按 <kbd>E</kbd> 归档，只影响面板，不影响 claude.ai
 - 字号 80% 到 200%
 

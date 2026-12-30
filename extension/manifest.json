@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chat Traffic Light 对话红绿灯",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "把 Claude 的 Chat 和 Code 对话列在一个侧边面板里：黄灯等你回复，蓝灯运行中，绿灯已完成，红灯失败。支持两级分组和归档。",
   "minimum_chrome_version": "123",
   "permissions": ["sidePanel", "storage", "scripting"],

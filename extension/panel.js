@@ -8,11 +8,14 @@ const KIND = { chat: 'Chat', cowork: 'Cowork', code: 'Code' };
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 let items = {};
-let groups = { list: [], assign: {} };          // list: {id, name, parent}，parent 为空是一级
+// list: {id, name, parent}，parent 为空是一级；数组顺序就是显示顺序
+// order: 对话的先后，全由用户拖出来，不随状态变化
+let groups = { list: [], assign: {}, order: [] };
 let ui = { view: 'status', scale: 1, lang: 'auto', folded: { idle: true, archive: true } };
 let query = '';                                 // 归档里的搜索
 let hoverId = null;
 let filter = null, currentId = null, windowId = null;
+let ready = false;
 let busy = false, pending = false;              // 正在拖动或输入时先不重画
 
 const byId = (id) => groups.list.find((g) => g.id === id);
@@ -33,8 +36,24 @@ function el(tag, props = {}, ...kids) {
   return n;
 }
 
-const bySort = (a, b) => LIGHTS.indexOf(a.status) - LIGHTS.indexOf(b.status) || b.changedAt - a.changedAt || a.order - b.order;
-const visible = () => Object.values(items).filter((i) => !i.archived).sort(bySort);
+// 按分组视图从上到下的顺序；“按状态”也沿用它，所以两边都不会自己重排
+function visible() {
+  const at = new Map((groups.order ?? []).map((id, n) => [id, n]));
+  const gs = [...childrenOf(null).flatMap((g) => [g.id, ...childrenOf(g.id).map((c) => c.id)]), null];
+  const place = (i) => gs.indexOf(groupOf(i.id));
+  return Object.values(items).filter((i) => !i.archived)
+    .sort((a, b) => place(a) - place(b) || (at.get(a.id) ?? -1) - (at.get(b.id) ?? -1));
+}
+// 新出现的对话加在最前面，已有的谁也不动
+function ensureOrder() {
+  const known = new Set(groups.order);
+  const fresh = Object.values(items).filter((i) => !known.has(i.id));
+  if (!fresh.length) return;
+  // 第一次（从旧版升级）按当时看到的样子定下来
+  fresh.sort((a, b) => (known.size ? 0 : LIGHTS.indexOf(a.status) - LIGHTS.indexOf(b.status)) || b.changedAt - a.changedAt || a.order - b.order);
+  groups.order = [...fresh.map((i) => i.id), ...(groups.order ?? []).filter((id) => items[id])];
+  saveGroups();
+}
 const archived = () => Object.values(items).filter((i) => i.archived).sort((a, b) => b.changedAt - a.changedAt || a.order - b.order);
 
 // ---------- 画面 ----------
@@ -78,13 +97,13 @@ function groupView(rows) {
     const own = inGroup(g.id);
     const everything = [...own, ...subs.flatMap((s) => inGroup(s.id))];
     if (filter && !everything.length) continue;
-    const sec = el('section', {}, head({ key: g.id, name: g.name, tally: everything, group: g, sweep: everything }));
+    const sec = el('section', { 'data-gid': g.id }, head({ key: g.id, name: g.name, tally: everything, group: g, sweep: everything }));
     if (!ui.folded[g.id]) {
       sec.append(...own.map((i) => row(i)));
       for (const s of subs) {
         const mine = inGroup(s.id);
         if (filter && !mine.length) continue;
-        const box = el('div', { class: 'sub' }, head({ key: s.id, name: s.name, tally: mine, group: s, sweep: mine }));
+        const box = el('div', { class: 'sub', 'data-gid': s.id }, head({ key: s.id, name: s.name, tally: mine, group: s, sweep: mine }));
         if (!ui.folded[s.id]) box.append(...(mine.length ? mine.map((i) => row(i)) : [hint(t('dropHere'))]));
         sec.append(box);
       }
@@ -95,7 +114,7 @@ function groupView(rows) {
   const loose = inGroup(null);
   if (!groups.list.length && loose.length) out.push(hint(t('noGroups')));
   if (loose.length || (groups.list.length && !filter)) {
-    out.push(el('section', {}, head({ key: 'loose', name: t('ungrouped'), tally: loose, drop: true, sweep: loose }),
+    out.push(el('section', { 'data-gid': '' }, head({ key: 'loose', name: t('ungrouped'), tally: loose, sweep: loose }),
       ...(ui.folded.loose ? [] : loose.map((i) => row(i)))));
   }
   return out;
@@ -124,8 +143,8 @@ function archiveView() {
   return [sec];
 }
 
-function head({ key, name, count, tally, group, drop, sweep }) {
-  const h = el('div', { class: 'head' },
+function head({ key, name, count, tally, group, sweep }) {
+  const h = el('div', { class: 'head', draggable: group ? 'true' : null },
     el('button', { type: 'button', class: 'fold', 'data-key': 'h:' + key, 'aria-expanded': String(!ui.folded[key]), onclick: () => {
       ui.folded[key] = !ui.folded[key];
       saveUi(); render();
@@ -145,7 +164,6 @@ function head({ key, name, count, tally, group, drop, sweep }) {
   if (group) tools.append(el('button', { type: 'button', class: 'icon', title: t('renameGroup', { g: group.name }), 'aria-label': t('renameGroup', { g: group.name }), onclick: () => renameGroup(group) }, penIcon()));
   if (group) tools.append(el('button', { type: 'button', class: 'icon', title: t('delGroup', { g: group.name }), 'aria-label': t('delGroup', { g: group.name }), onclick: () => removeGroup(group) }, '×'));
   if (tools.children.length) h.append(tools);
-  if (group || drop) dropTarget(h, group?.id ?? null);
   return h;
 }
 
@@ -153,7 +171,7 @@ function row(i, showGroup) {
   const g = byId(groupOf(i.id));
   const path = showGroup && g ? [byId(g.parent)?.name, g.name].filter(Boolean).join(' / ') : '';
   const meta = KIND[i.kind] + (i.env ? ' · ' + t(i.env) : '') + (path ? '  ·  ' + path : '');
-  const r = el('div', { class: `row ${i.status}${i.seen ? ' seen' : ''}${i.id === currentId ? ' current' : ''}`, draggable: 'true', 'data-id': i.id },
+  const r = el('div', { class: `row ${i.status}${i.seen ? ' seen' : ''}${i.id === currentId ? ' current' : ''}`, draggable: ui.view === 'groups' && !i.archived ? 'true' : null, 'data-id': i.id },
     el('button', { type: 'button', class: 'open', title: i.title, 'data-key': 'r:' + i.id, 'aria-current': i.id === currentId ? 'page' : null,
       onclick: (e) => open(i.id, e.metaKey || e.ctrlKey) },
       el('i', { class: 'light ' + i.status, role: 'img', 'aria-label': t(i.status) }),
@@ -162,14 +180,6 @@ function row(i, showGroup) {
     el('button', { type: 'button', class: 'icon more', 'aria-label': t('more', { t: i.title }), 'aria-haspopup': 'menu', onclick: (e) => openMenu(i.id, e.currentTarget) }, '⋯'));
   r.addEventListener('pointerenter', () => { hoverId = i.id; });
   r.addEventListener('pointerleave', () => { if (hoverId === i.id) hoverId = null; });
-  r.addEventListener('dragstart', (e) => {
-    e.dataTransfer.setData('text/plain', i.id);
-    e.dataTransfer.effectAllowed = 'move';
-    dragId = i.id;
-    busy = true;
-    r.classList.add('dragging');
-  });
-  r.addEventListener('dragend', () => { dragId = null; r.classList.remove('dragging'); release(); });
   r.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(i.id, $('.more', r)); });
   return r;
 }
@@ -215,22 +225,119 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- 分组 ----------
 
-let dragId = null;
-function dropTarget(node, gid) {
-  node.addEventListener('dragover', (e) => { if (dragId) { e.preventDefault(); node.classList.add('drop'); } });
-  node.addEventListener('dragleave', (e) => { if (!node.contains(e.relatedTarget)) node.classList.remove('drop'); });
-  node.addEventListener('drop', (e) => {
-    e.preventDefault();
-    node.classList.remove('drop');
-    if (dragId) { pending = true; assign(dragId, gid); }
-  });
-}
-
 function assign(id, gid) {
   if (gid) { groups.assign[id] = gid; delete ui.folded[gid]; saveUi(); } else delete groups.assign[id];
+  const rest = groups.order.filter((x) => x !== id);
+  groups.order = gid ? [...rest, id] : [id, ...rest]; // 进分组排最后；回到未分组排最前
   saveGroups();
   render();
 }
+
+// 把 moving 放到 target 的前面或后面
+function beside(arr, moving, target, after) {
+  const rest = arr.filter((x) => x !== moving);
+  rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, moving);
+  return rest;
+}
+function placeRow(id, target, after) {
+  const gid = groupOf(target);
+  if (gid) groups.assign[id] = gid; else delete groups.assign[id];
+  groups.order = beside(groups.order, id, target, after);
+  saveGroups(); render();
+}
+function placeGroup(id, target, after) {
+  const g = byId(id), to = byId(target);
+  g.parent = to.parent;
+  groups.list = beside(groups.list, g, to, after);
+  saveGroups(); render();
+}
+function moveSubTo(id, parent) {
+  const g = byId(id);
+  g.parent = parent;
+  groups.list = [...groups.list.filter((x) => x !== g), g];
+  delete ui.folded[parent]; saveUi();
+  saveGroups(); render();
+}
+
+// ---------- 拖动 ----------
+
+let drag = null, spot = null; // drag: {row} 或 {group}；spot: 现在松手会放到哪
+
+function findSpot(e) {
+  const over = e.target.closest('[data-gid]');
+  if (!over) return null;
+  const half = (n) => { const b = n.getBoundingClientRect(); return e.clientY > b.top + b.height / 2; };
+  const line = (node, go) => { const after = half(node); return { node, cls: after ? 'drop-after' : 'drop-before', go: () => go(after) }; };
+
+  if (drag.row) {
+    const row = e.target.closest('.row');
+    if (row) return row.dataset.id === drag.row ? null : line(row, (after) => placeRow(drag.row, row.dataset.id, after));
+    return { node: $('.head', over), cls: 'drop', go: () => assign(drag.row, over.dataset.gid || null) };
+  }
+  const g = byId(drag.group);
+  const sec = e.target.closest('section[data-gid]');
+  if (!g.parent) { // 一级分组：只在一级之间换位置；“未分组”永远垫底
+    if (sec.dataset.gid === g.id) return null;
+    if (sec.dataset.gid) return line(sec, (after) => placeGroup(g.id, sec.dataset.gid, after));
+    const last = childrenOf(null).at(-1);
+    return last === g ? null : { node: sec, cls: 'drop-before', go: () => placeGroup(g.id, last.id, true) };
+  }
+  const sub = e.target.closest('.sub'); // 子分组：可以换位置，也可以搬到别的一级分组里
+  if (sub) return sub.dataset.gid === g.id ? null : line(sub, (after) => placeGroup(g.id, sub.dataset.gid, after));
+  return sec.dataset.gid ? { node: $('.head', sec), cls: 'drop', go: () => moveSubTo(g.id, sec.dataset.gid) } : null;
+}
+function showSpot(next) {
+  if (spot?.node === next?.node && spot?.cls === next?.cls) { spot = next; return; }
+  spot?.node.classList.remove(spot.cls);
+  next?.node.classList.add(next.cls);
+  spot = next;
+}
+list.addEventListener('dragstart', (e) => {
+  const node = e.target.closest?.('[draggable="true"]');
+  if (!node) return;
+  drag = node.matches('.row') ? { row: node.dataset.id } : { group: node.closest('[data-gid]').dataset.gid };
+  e.dataTransfer.setData('text/plain', '');
+  e.dataTransfer.effectAllowed = 'move';
+  busy = true;
+  (drag.row ? node : node.closest('[data-gid]')).classList.add('dragging');
+});
+list.addEventListener('dragover', (e) => {
+  if (!drag) return;
+  showSpot(findSpot(e));
+  if (spot) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+});
+list.addEventListener('dragleave', (e) => { if (!list.contains(e.relatedTarget)) showSpot(null); });
+list.addEventListener('drop', (e) => {
+  if (!drag || !spot) return;
+  e.preventDefault();
+  pending = true; // 松手后（dragend）再重画
+  spot.go();
+});
+document.addEventListener('dragend', () => {
+  if (!drag) return;
+  list.querySelector('.dragging')?.classList.remove('dragging');
+  showSpot(null);
+  drag = null;
+  release();
+});
+
+// Alt+↑ / Alt+↓：不用鼠标也能排
+list.addEventListener('keydown', (e) => {
+  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || ui.view !== 'groups' || busy) return;
+  const down = e.key === 'ArrowDown';
+  const row = e.target.closest('.row[draggable]'), head = e.target.closest('.head[draggable]');
+  if (row) {
+    const peers = visible().filter((i) => groupOf(i.id) === groupOf(row.dataset.id)).map((i) => i.id);
+    const next = peers[peers.indexOf(row.dataset.id) + (down ? 1 : -1)];
+    if (next) placeRow(row.dataset.id, next, down);
+  } else if (head) {
+    const g = byId(head.closest('[data-gid]').dataset.gid);
+    const peers = childrenOf(g.parent ?? null);
+    const next = peers[peers.indexOf(g) + (down ? 1 : -1)];
+    if (next) placeGroup(g.id, next.id, down);
+  } else return;
+  e.preventDefault();
+});
 
 // 起名用的输入框。回车或点别处确定，Esc 取消；place 决定它出现在哪里
 function nameInput({ value = '', placeholder, place, done }) {
@@ -274,7 +381,7 @@ function askName(parent = null, moveId = null) {
     done: (name) => {
       const g = { id: crypto.randomUUID(), name, parent };
       groups.list.push(g);
-      if (moveId) groups.assign[moveId] = g.id;
+      if (moveId) assign(moveId, g.id);
     },
   });
 }
@@ -412,7 +519,8 @@ $('#new-group').onclick = () => askName();
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === 'session') return void checkSources();
   if (c.items) items = c.items.newValue ?? {};
-  if (c.groups) groups = c.groups.newValue ?? { list: [], assign: {} };
+  if (c.groups) groups = { list: [], assign: {}, order: [], ...c.groups.newValue };
+  if (c.items && ready) ensureOrder();
   if (c.items || c.groups) render();
 });
 for (const ev of [chrome.tabs.onActivated, chrome.tabs.onUpdated, chrome.tabs.onRemoved]) ev.addListener(() => checkSources());
@@ -420,7 +528,9 @@ for (const ev of [chrome.tabs.onActivated, chrome.tabs.onUpdated, chrome.tabs.on
 (async () => {
   const saved = await chrome.storage.local.get(['items', 'groups', 'ui']);
   items = saved.items ?? items;
-  groups = saved.groups ?? groups;
+  groups = { ...groups, ...saved.groups };
+  ready = true;
+  ensureOrder();
   ui = { ...ui, ...saved.ui, folded: { ...ui.folded, ...saved.ui?.folded } };
   if (!saved.ui?.lang && saved.items) ui.lang = 'zh-CN'; // 从只有中文的旧版升级上来，保持中文
   applyScale();
