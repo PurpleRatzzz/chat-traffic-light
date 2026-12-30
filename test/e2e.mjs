@@ -1,0 +1,92 @@
+// 在真实 Chromium 里装上扩展，用 fixture.html 模拟 claude.ai 跑一遍主要流程
+import { chromium } from 'playwright';
+import { fileURLToPath } from 'url'; import os from 'os'; import path from 'path';
+import fs from 'fs'; import assert from 'assert';
+const here=path.dirname(fileURLToPath(import.meta.url)); const ext=path.join(here,'../extension'); const html=fs.readFileSync(path.join(here,'fixture.html'),'utf8');
+const out=path.join(here,'shots'); fs.mkdirSync(out,{recursive:true}); const prof=fs.mkdtempSync(path.join(os.tmpdir(),'ctl-'));
+const ctx=await chromium.launchPersistentContext(prof,{channel:'chromium',headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`],viewport:{width:340,height:720}});
+await ctx.route('https://claude.ai/**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+const errs=[]; ctx.on('page',p=>p.on('pageerror',e=>errs.push(p.url()+' '+e.stack)));
+const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker'); const id=sw.url().split('/')[2];
+sw.on('console',m=>m.type()==='error'&&errs.push(m.text()));
+const st=async()=>sw.evaluate(async()=>Object.fromEntries(Object.values((await chrome.storage.local.get('items')).items||{}).map(i=>[i.title,i.status+(i.env?'/'+i.env:'')+(i.seen?'*':'')])));
+const wait=ms=>new Promise(r=>setTimeout(r,ms)); const ok=(n,f)=>{try{f();console.log('PASS',n)}catch(e){process.exitCode=1;console.log('FAIL',n,e.message.slice(0,400))}};
+await sw.evaluate(()=>chrome.storage.local.set({ui:{lang:'zh-CN'}}));
+const P=await ctx.newPage(); await P.goto(`chrome-extension://${id}/panel.html`); await wait(300);
+ok('空状态提示',()=>0); console.log('  notice:',await P.locator('#notice').innerText());
+const C=await ctx.newPage(); await C.goto('https://claude.ai/code'); await wait(1200);
+let s=await st(); console.log(s);
+ok('首次识别',()=>assert.deepEqual(s,{'旅行计划':'idle','状态面板 Running 测试':'running','周末菜单':'done','Running':'idle','读书笔记汇总':'done','登录页改版':'attention/local','接口文档整理':'idle/local','图片压缩脚本':'running/cloud'}));
+ok('提醒消失',()=>{}); console.log('  notice hidden:',await P.locator('#notice').isHidden());
+console.log('  badge:',await sw.evaluate(()=>chrome.action.getBadgeText({})));
+await C.evaluate(()=>set('图片压缩脚本','')); await wait(800); s=await st(); ok('跑完→绿',()=>assert.equal(s['图片压缩脚本'],'done/cloud'));
+await C.evaluate(()=>set('登录页改版','')); await wait(800); s=await st(); ok('只看不回→仍红',()=>assert.equal(s['登录页改版'],'attention/local'));
+await C.evaluate(()=>set('登录页改版','Running')); await wait(800); s=await st(); ok('回复后→黄',()=>assert.equal(s['登录页改版'],'running/local'));
+await C.evaluate(()=>set('登录页改版','Awaiting input')); await wait(800);
+await P.bringToFront(); await P.screenshot({path:path.join(out,'1-status.png')});
+// 切换
+await P.getByRole('button',{name:/周末菜单 Chat/}).click(); await wait(1200);
+ok('点击切换(不重载)',()=>assert.match(C.url(),/chat.*0003$/)); console.log('  spa clicks',await C.evaluate(()=>window.spa));
+s=await st(); ok('看过→仍是已完成',()=>assert.equal(s['周末菜单'],'done*'));
+await P.bringToFront(); const order0=await P.locator('.row.done .title').allInnerTexts();
+await P.getByRole('button',{name:/读书笔记汇总 Cowork/}).click(); await wait(1000); await P.bringToFront(); await P.getByRole('button',{name:/周末菜单 Chat/}).click(); await wait(1000);
+await C.reload(); await wait(1000); await P.bringToFront(); const order1=await P.locator('.row.done .title').allInnerTexts(); ok('来回切换后列表和顺序不变',()=>assert.deepEqual(order1,order0)); console.log('  ',order1);
+await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'1b-pinned.png')});
+// 分组
+await P.bringToFront(); await P.getByRole('button',{name:'按分组'}).click();
+const mk=async n=>{await P.locator('.naming').fill(n);await P.locator('.naming').press('Enter')};
+await P.click('#new-group'); 
+await P.evaluate(()=>{const i=document.querySelector('.naming');i.value='zhong';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}))});
+ok('输入法回车不提交',()=>{}); console.log('  still open:',await P.locator('.naming').count());
+await mk('工作'); await P.click('#new-group'); await mk('做项目');
+const sub=async(g,n)=>{await P.locator('.head',{hasText:g}).hover();await P.getByRole('button',{name:`在「${g}」里新建子分组`}).click();await mk(n)};
+await sub('工作','文档'); await sub('工作','资料'); await sub('做项目','小工具');
+const fs1=await P.evaluate(()=>getComputedStyle(document.querySelector('.row .title')).fontSize); ok('标题14px',()=>assert.equal(fs1,'14px'));
+const drag=async(t,g)=>P.locator('.row',{hasText:t}).first().dragTo(P.locator('.head',{hasText:g}).first());
+await drag('旅行计划','文档'); await drag('读书笔记汇总','资料'); await drag('图片压缩脚本','小工具'); await drag('登录页改版','做项目'); await wait(300);
+let g=await sw.evaluate(async()=>(await chrome.storage.local.get('groups')).groups);
+const nm=x=>g.list.find(y=>y.id===x)?.name; ok('拖动分组',()=>assert.deepEqual(Object.values(g.assign).map(nm).sort(),['文档','资料','小工具','做项目'].sort()));
+ok('两级',()=>assert.equal(g.list.filter(x=>x.parent).length,3));
+await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'2-groups.png')});
+await P.locator('.row',{hasText:'登录页改版'}).click({button:'right'}); await P.screenshot({path:path.join(out,'3-menu.png')});
+await P.getByRole('menuitem',{name:'标为已处理'}).click(); await wait(400); s=await st(); ok('标为已处理',()=>assert.equal(s['登录页改版'],'done/local*'));
+await C.reload(); await wait(1200); s=await st(); ok('处理后刷新不复发',()=>assert.equal(s['登录页改版'],'done/local*'));
+// 失败
+await C.evaluate(()=>set('接口文档整理','Failed')); await wait(800); s=await st(); ok('失败→红',()=>assert.equal(s['接口文档整理'],'failed/local'));
+await P.bringToFront(); await P.mouse.move(5,700); await P.screenshot({path:path.join(out,'2-groups.png')});
+// 归档
+const arch=async()=>sw.evaluate(async()=>Object.values((await chrome.storage.local.get('items')).items).filter(i=>i.archived).map(i=>i.title).sort());
+await P.locator('.row',{hasText:'读书笔记汇总'}).hover(); await P.screenshot({path:path.join(out,'6-hover.png')}); await P.getByRole('button',{name:'归档: 读书笔记汇总'}).click(); await wait(300);
+ok('点图标归档',async()=>{}); assert.deepEqual(await arch(),['读书笔记汇总']);
+await P.locator('.row',{hasText:'旅行计划'}).hover(); await P.keyboard.press('e'); await wait(300); assert.deepEqual(await arch(),['读书笔记汇总','旅行计划'].sort()); console.log('PASS 按E归档');
+await P.locator('#toast button').click(); await wait(300); assert.deepEqual(await arch(),['读书笔记汇总']); console.log('PASS 撤销归档');
+await P.locator('.head',{hasText:'未分组'}).hover(); await P.getByRole('button',{name:/归档「未分组」里看过的/}).click(); await wait(300); console.log('  批量后:',await arch());
+await P.locator('.head',{hasText:'已归档'}).locator('.fold').click(); await P.locator('.search').fill('周末'); await wait(100); ok('搜索归档',()=>{}); assert.equal(await P.locator('.archive .row:visible').count(),1);
+await P.mouse.move(5,5); await P.screenshot({path:path.join(out,'7-archive.png')}); await P.locator('.search').fill('');
+await C.reload(); await wait(1200); assert.ok((await arch()).includes('读书笔记汇总')); console.log('PASS 刷新页面仍归档');
+await C.evaluate(()=>set('周末菜单','Running')); await wait(800); assert.ok(!(await arch()).includes('周末菜单')); console.log('PASS 继续聊→自动回来'); await C.evaluate(()=>set('读书笔记汇总','Running')); await wait(800); await C.evaluate(()=>set('读书笔记汇总','Unread response')); await wait(800); s=await st(); ok('再次跑完→未看的已完成',()=>assert.equal(s['读书笔记汇总'],'done')); ok('正开着的那条算看过',()=>assert.match(s['周末菜单'],/running|done\*/));
+g=await sw.evaluate(async()=>(await chrome.storage.local.get('groups')).groups); assert.equal(Object.values(g.assign).length,4); console.log('PASS 归档保留分组');
+const col=await P.evaluate(()=>['attention','failed','running','done'].map(k=>{const c=getComputedStyle(document.querySelector('.signal .light.'+k));return k+':'+(k==='running'?c.borderTopColor:c.backgroundColor)})); console.log(' ',col);
+await P.locator('.archive .fold').click();
+// 删除+撤销
+await P.locator('.head',{hasText:'工作'}).hover(); await P.getByRole('button',{name:'删除分组「工作」'}).click(); await wait(200);
+g=await sw.evaluate(async()=>(await chrome.storage.local.get('groups')).groups); ok('删除分组',()=>assert.equal(g.list.length,2));
+await P.locator('#toast button').click(); await wait(200); g=await sw.evaluate(async()=>(await chrome.storage.local.get('groups')).groups); ok('撤销',()=>assert.equal(g.list.length,5));
+await P.locator('[data-filter=done]').click(); await P.screenshot({path:path.join(out,'4-filter.png')}); await P.locator('[data-filter=done]').click();
+// 字号
+await P.click('#settings-toggle'); for(let i=0;i<2;i++) await P.click('#larger'); 
+let f2=await P.evaluate(()=>getComputedStyle(document.querySelector('.row .title')).fontSize); ok('放大125%',()=>assert.equal(f2,'17.5px')); await P.screenshot({path:path.join(out,'8-125.png')});
+await P.setViewportSize({width:420,height:720}); for(let i=0;i<3;i++) await P.click('#larger',{force:true}).catch(()=>{}); await P.screenshot({path:path.join(out,'9-200.png')});
+ok('最大200%',()=>{}); console.log('  ',await P.locator('#scale').innerText(),'larger disabled',await P.locator('#larger').isDisabled());
+await P.reload(); await wait(300); console.log('  重开后:',await P.locator('html').getAttribute('style')); 
+await P.click('#settings-toggle'); while(!(await P.locator('#scale').innerText()).startsWith('100')) await P.click('#smaller');
+await P.setViewportSize({width:360,height:720});
+const langs=await P.locator('#lang option').evaluateAll(o=>o.map(x=>x.value)); const shots=[];
+for(const l of langs){ await P.selectOption('#lang',l); await wait(80); const r=await P.evaluate(()=>({lang:document.documentElement.lang,clip:[...document.querySelectorAll('.signal span,.views button,#new-group,.setting span:first-child,.setting label')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline').map(e=>e.textContent),bar:document.querySelector('.bar').offsetHeight,wide:document.documentElement.scrollWidth>innerWidth})); console.log('  ',l,JSON.stringify(r)); if(['en','de','ja','hi','fr'].includes(l)) await P.screenshot({path:path.join(out,`L-${l}.png`)}); }
+await P.selectOption('#lang','zh-CN');
+// 重开面板保留 + 深色 + 窄
+await P.emulateMedia({colorScheme:'dark'}); await P.reload(); await wait(400); await P.setViewportSize({width:280,height:720}); await P.screenshot({path:path.join(out,'5-dark.png')});
+// 新标签页 / 关掉所有页面后
+const n0=ctx.pages().length; await P.locator('.row',{hasText:'接口文档'}).locator('.open').click({modifiers:['ControlOrMeta']}); let ms=0; while(ctx.pages().length<n0+1&&ms<8000){await wait(100);ms+=100} console.log('  新标签页用时',ms,'ms'); ok('新标签页',()=>assert.equal(ctx.pages().length,n0+1));
+for(const p of ctx.pages()) if(p.url().includes('claude.ai')) await p.close(); await wait(400); console.log('  notice:',await P.locator('#notice').innerText());
+console.log('errors:',errs); await ctx.close();

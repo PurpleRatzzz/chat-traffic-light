@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Chat Traffic Light 对话红绿灯</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header>
+  <div class="signals" role="group" data-i18n-label="filterBy">
+    <button type="button" class="signal" data-filter="attention" aria-pressed="false"><i class="light attention"></i><b>0</b><span data-i18n="attention"></span></button>
+    <button type="button" class="signal" data-filter="failed" aria-pressed="false"><i class="light failed"></i><b>0</b><span data-i18n="failed"></span></button>
+    <button type="button" class="signal" data-filter="running" aria-pressed="false"><i class="light running"></i><b>0</b><span data-i18n="running"></span></button>
+    <button type="button" class="signal" data-filter="done" aria-pressed="false"><i class="light done"></i><b>0</b><span data-i18n="done"></span></button>
+  </div>
+  <div class="bar">
+    <div class="views" role="group" data-i18n-label="arrange">
+      <button type="button" data-view="status" data-i18n="byStatus"></button>
+      <button type="button" data-view="groups" data-i18n="byGroup"></button>
+    </div>
+    <div class="acts">
+      <button type="button" id="new-group" class="quiet" data-i18n="newGroup"></button>
+      <button type="button" id="settings-toggle" class="quiet" data-i18n-label="settings" aria-expanded="false" aria-controls="settings">Aa</button>
+    </div>
+  </div>
+  <div id="settings" hidden>
+    <div class="setting"><span data-i18n="textSize"></span>
+      <span class="stepper"><button type="button" id="smaller" data-i18n-label="smaller">−</button><output id="scale">100%</output><button type="button" id="larger" data-i18n-label="larger">+</button></span></div>
+    <div class="setting"><label for="lang" data-i18n="language"></label><select id="lang"></select></div>
+  </div>
+  <p id="notice" hidden><span></span> <button type="button" class="link"></button></p>
+</header>
+<main id="list"></main>
+<div id="menu" role="menu" hidden></div>
+<div id="toast" role="status" hidden><span></span><button type="button" class="link" data-i18n="undo"></button></div>
+<script src="page-rules.js"></script>
+<script src="i18n.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

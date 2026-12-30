@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><title>Claude</title><body>
+<aside><div id=chat></div><div id=code></div></aside><main><input id=box></main>
+<script>
+const C=n=>`/chat/00000000-0000-4000-8000-00000000000${n}`;
+window.data=JSON.parse(localStorage.d||'null')||[
+ {k:'chat',h:C(1),t:'旅行计划',s:''},{k:'chat',h:C(2),t:'状态面板 Running 测试',s:'Running'},
+ {k:'chat',h:C(3),t:'周末菜单',s:'Unread response',x:'Includes an artifact'},{k:'chat',h:C(4),t:'Running',s:''},
+ {k:'chat',h:'/cowork/cse_01DEMO',t:'读书笔记汇总',s:'Unread response'},
+ {k:'code',h:'/code/session_01AAA',t:'登录页改版',s:'Awaiting input',e:'Remote Control · Connected'},
+ {k:'code',h:'/code/session_01BBB',t:'接口文档整理',s:'',e:'Remote Control · Connected'},
+ {k:'code',h:'/code/session_01CCC',t:'图片压缩脚本',s:'Running',e:'Cloud'}];
+window.draw=()=>{localStorage.d=JSON.stringify(data);const code=location.pathname.startsWith('/code');
+ for(const k of ['chat','code']){const el=document.getElementById(k);el.style.display=(k==='code')===code?'':'none';el.innerHTML='';const ul=document.createElement('ul');el.append(ul);
+ for(const d of data.filter(d=>d.k===k)){const li=document.createElement('li');const a=document.createElement('a');a.href=d.h;if(d.s&&k==='chat')a.setAttribute('aria-label',[d.t,d.s,d.x].filter(Boolean).join(' '));
+ a.innerHTML='<span></span>'+(k==='code'&&d.s?`<span>${d.s}</span>`:'')+(d.e?`<span>${d.e}</span>`:'');a.firstChild.textContent=d.t;
+ a.onclick=e=>{e.preventDefault();history.pushState({},'',d.h);window.spa=(window.spa||0)+1;draw()};
+ const b=document.createElement('button');b.setAttribute('aria-label','More options for '+d.t);li.append(a,b);ul.append(li)}}};
+window.set=(t,s)=>{data.find(d=>d.t===t).s=s;draw()};draw();
+</script>
