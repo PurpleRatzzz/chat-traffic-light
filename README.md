@@ -78,6 +78,10 @@ Tests need `openssl`. They run against a local stand-in for claude.ai, never the
 | `content.js`, `background.js` | Watch the page; store and switch |
 | `panel.*`, `i18n.js` | The panel and its text |
 
+## License
+
+[MIT](LICENSE)
+
 ---
 
 ## 对话红绿灯（中文说明）
@@ -108,3 +112,5 @@ Chrome 侧边面板，把 claude.ai 的 Chat、Cowork 和 Code 对话列在一�
 **已知限制**：只认英文界面的 claude.ai；只显示侧边栏里有的对话；红灯的识别还没用真实的失败对话验证过；只对照过一个账号的页面。
 
 **隐私**：只读取你打开的 claude.ai 页面上的对话标题、链接和状态，不读正文，不联网。数据存在本机浏览器里，删除扩展会一起清空。
+
+**许可证**：[MIT](LICENSE)，可以自由使用和修改，保留版权声明即可。
